@@ -1,5 +1,5 @@
 
-
+from datetime import date, datetime
 
 ARCHIVO_CSV = "gastos.csv"
 MONTO_ALTO = 1000000    
@@ -15,6 +15,8 @@ CATEGORIAS = {
     6: "Salidas y compras",
     7: "Otros",
 }
+
+
 
 
 def pedir_monto():
@@ -51,8 +53,7 @@ def pedir_monto():
 
     return monto
        
-monto_ingresado = pedir_monto()
-print(f"El monto ingresado es de ${monto_ingresado:.2f}")
+
 
 
 
@@ -83,9 +84,9 @@ def pedir_categoria():
             print("Error: Debe ingresar un número válido.")
 
 
-categoria_ingresada = pedir_categoria()
 
-print(f"La categoría seleccionada es: {categoria_ingresada}")
+
+
 
 
 def pedir_descripcion():
@@ -102,6 +103,81 @@ def pedir_descripcion():
 
         return descrip
 
-descripcion_ingresada = pedir_descripcion()
 
-print(f"Descripción: {descripcion_ingresada}")
+
+
+
+
+def pedir_fecha():
+
+    while True:
+
+        texto_fecha = input("Ingrese la fecha (AAAA-MM-DD), Enter = hoy: ").strip()
+
+        if texto_fecha == "":
+            return date.today()
+
+        try:
+            fecha = datetime.strptime(texto_fecha, "%Y-%m-%d").date()
+
+            if fecha > date.today():
+                print("Error: La fecha no puede ser futura.")
+                continue
+
+            return fecha
+
+        except ValueError:
+            print("Error: Ingrese una fecha válida con el formato AAAA-MM-DD.")
+
+
+
+def pedir_confirmacion(mensaje):
+
+    while True:
+        respuesta = input(mensaje).strip().lower()
+
+        if respuesta == "s":
+            return True
+
+        elif respuesta == "n":
+            return False
+
+        else:
+            print("Respuesta inválida. Ingrese S o N.")
+
+
+
+
+
+def cargar_gastos():
+
+   
+   fecha_ingresada = pedir_fecha()
+   monto_ingresado = pedir_monto()
+   categoria_ingresada = pedir_categoria()
+   descripcion_ingresada = pedir_descripcion()
+        
+   GASTO = {
+       "fecha": fecha_ingresada,
+       "monto": monto_ingresado,
+       "categoria": categoria_ingresada,
+       "descripcion": descripcion_ingresada
+   }
+
+   print("\n--- RESUMEN DEL GASTO ---")
+   print(f"Fecha: {GASTO['fecha']}")
+   print(f"Monto: ${GASTO['monto']:.2f}")
+   print(f"Categoría: {GASTO['categoria']}")
+   print(f"Descripción: {GASTO['descripcion']}")
+
+   if pedir_confirmacion("¿El gasto es correcto? (S/N): "):
+        print("Gasto confirmado correctamente.")
+        return GASTO
+
+   else:
+        print("Carga del gasto cancelada.")
+        return None
+
+
+
+gasto_ingresado = cargar_gastos()
