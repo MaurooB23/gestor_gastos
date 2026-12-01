@@ -1,9 +1,13 @@
 
 from datetime import date, datetime
+import pandas as pd
+import os
 
 ARCHIVO_CSV = "gastos.csv"
 MONTO_ALTO = 1000000    
 MAX_DESCRIPCION = 200
+
+
 
 
 CATEGORIAS = {
@@ -38,7 +42,7 @@ def pedir_monto():
             if monto < 0:
                 print("El monto ingresado no puede ser negativo")
 
-            if monto == 0:
+            elif monto == 0:
                 print("El monto debe ser mayor a 0")
 
             elif monto >= MONTO_ALTO:
@@ -180,4 +184,26 @@ def cargar_gastos():
 
 
 
+
+def guardar_gasto(gasto):
+    df = pd.DataFrame([gasto])
+    archivo_existente = os.path.exists(ARCHIVO_CSV)
+    try:
+        df.to_csv(
+            ARCHIVO_CSV,
+            mode="a",
+            index= False,
+            encoding= "utf-8",
+            header=not archivo_existente
+        )
+    except PermissionError:
+        print("Cerrá el archivo e intentá de nuevo.")
+
+    else:
+       print("Dato guardado correctamente")
+
+
 gasto_ingresado = cargar_gastos()
+
+if gasto_ingresado is not None:
+    guardar_gasto(gasto_ingresado)
