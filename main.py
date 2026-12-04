@@ -7,6 +7,8 @@ ARCHIVO_CSV = "gastos.csv"
 MONTO_ALTO = 1000000    
 MAX_DESCRIPCION = 200
 
+COLUMNAS_ESPERADAS = ["fecha", "monto", "categoria", "descripcion"]
+
 
 
 
@@ -207,3 +209,62 @@ gasto_ingresado = cargar_gastos()
 
 if gasto_ingresado is not None:
     guardar_gasto(gasto_ingresado)
+
+
+def crear_dataframe_vacio():
+    df = pd.DataFrame(columns=COLUMNAS_ESPERADAS)
+
+    df = df.astype({
+    "fecha": "datetime64[us]",
+    "monto": "float64",
+    "categoria": "str",
+    "descripcion": "str"
+    })
+
+
+    return df
+
+
+
+def leer_gastos():
+    archivo_existente = os.path.exists(ARCHIVO_CSV)
+
+
+
+    if not archivo_existente:
+        return crear_dataframe_vacio()
+    try:
+
+        df = pd.read_csv(ARCHIVO_CSV, encoding="utf-8")
+    
+
+    except pd.errors.EmptyDataError:
+        print("El archivo CSV está vacío.")
+        return crear_dataframe_vacio()
+
+    for columna in COLUMNAS_ESPERADAS:
+
+        if columna not in df.columns:
+            print(f"Falta la columna: {columna}")
+            return crear_dataframe_vacio()
+
+    df["fecha"] = pd.to_datetime(df["fecha"], errors="coerce")
+    df["monto"] = pd.to_numeric(df["monto"], errors="coerce")
+    df["monto"] = df["monto"].astype("float64")
+
+    fechas_invalidas = df["fecha"].isna().sum()
+    montos_invalidos = df["monto"].isna().sum()
+
+    if fechas_invalidas > 0 or montos_invalidos > 0:
+        print("Se han encontrado datos inválidos.")
+        df = df.dropna(subset=["fecha"])
+        df = df.dropna(subset=["monto"])
+
+    return df
+
+
+
+df = leer_gastos()
+
+print(df)
+print(df.dtypes)
