@@ -302,9 +302,92 @@ def gastos_por_categoria(df):
 
     print("\n--- GASTOS POR CATEGORÍA ---")
     print(reporte)
+
+
+def gastos_por_mes(df):
+
+    if df.empty:
+        print("Todavia no hay gastos cargados")
+        return
+
+    periodos = df["fecha"].dt.to_period("M")
+
+    total_mensual = df.groupby(periodos)["monto"].sum()
+
+    total_mensual = total_mensual.sort_index(ascending=True)
+
+    print("\n--- GASTOS POR MES ---")
+
+    print(total_mensual)
     
+
+
+
+def pedir_anio():
+
+   while True:
+       anio = input(" Ingrese el año (AAAA), Enter = actual:  ").strip()
+
+       if anio == "":
+         return date.today().year
+
+       try:
+         
+         anio = int(anio)
+         if anio > date.today().year:
+            print("Error: El año no puede ser futuro.")
+            continue
+
+         elif anio < 1:
+             print("Error, el año no puede ser 0 o menor a 0")
+             continue
+
+         return anio
+
+       except ValueError:
+           print("ERROR: ingrese un año valido AAAA")
+
+
+def pedir_mes():
+
+    while True:
+
+        mes = input(" Ingrese el mes (mm), Enter = actual: ").strip()
+
+        if mes == "":
+            return date.today().month
+
+        try:
+            mes = int(mes)
+            if mes > 12 or mes < 1:
+                print(" ERROR: El Mes no puede ser menor a 1 y tampoco mayor a 12 ")
+                continue
+                
+
+            return mes 
+
+        except ValueError:
+            print("ERROR: Ingrese un número entero entre 1 y 12.")
+
+           
+
+def detalles_por_mes(df):
+
+    if df.empty:
+        print("Todavia no hay gastos cargados")
+        return
+
+    anio = pedir_anio()
+    mes = pedir_mes()
+
+    condicion = (df["fecha"].dt.year == anio) & (df["fecha"].dt.month == mes)
+    gastos_filtrados = df[condicion]
+    print(gastos_filtrados)
+
+
 
 df=leer_gastos()
 
 sumar_montos(df)
 gastos_por_categoria(df)
+gastos_por_mes(df)
