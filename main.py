@@ -263,8 +263,48 @@ def leer_gastos():
     return df
 
 
+def sumar_montos(df):
 
-df = leer_gastos()
+    if df.empty:
+        print("Todavia no hay gastos cargados")
+        return
 
-print(df)
-print(df.dtypes)
+    total = df["monto"].sum()
+
+    print(f"El monto total es: ${total:.2f}")
+
+
+def gastos_por_categoria(df):
+
+    if df.empty:
+        print("Todavia no hay gastos cargados")
+        return
+
+    total = df.groupby("categoria")["monto"].sum()
+
+    total = total.sort_values(ascending = False)
+
+    total_general = df["monto"].sum()
+
+    if total_general == 0:
+        print("El total gastado es cero.")
+        return
+
+    porcentajes = total / total_general * 100
+
+    porcentajes = porcentajes.round(2)
+
+    reporte = pd.DataFrame({
+        "Monto": total,
+        "Porcentaje": porcentajes
+
+    })
+
+    print("\n--- GASTOS POR CATEGORÍA ---")
+    print(reporte)
+    
+
+df=leer_gastos()
+
+sumar_montos(df)
+gastos_por_categoria(df)
