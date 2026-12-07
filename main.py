@@ -382,7 +382,19 @@ def detalles_por_mes(df):
 
     condicion = (df["fecha"].dt.year == anio) & (df["fecha"].dt.month == mes)
     gastos_filtrados = df[condicion]
+
+    if gastos_filtrados.empty:
+        print("No hay gastos")
+        return
+
+    total = gastos_filtrados["monto"].sum()
+    
+    print(f"\n--- DETALLE DE GASTOS {anio}-{mes:02d} ---")
+
     print(gastos_filtrados)
+
+    print(f"El monto total del mes es: ${total:.2f}")
+       
 
 
 
@@ -391,3 +403,4 @@ df=leer_gastos()
 sumar_montos(df)
 gastos_por_categoria(df)
 gastos_por_mes(df)
+detalles_por_mes(df)
