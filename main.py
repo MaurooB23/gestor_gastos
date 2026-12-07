@@ -1,15 +1,13 @@
-
 from datetime import date, datetime
 import pandas as pd
 import os
+import math
 
 ARCHIVO_CSV = "gastos.csv"
 MONTO_ALTO = 1000000    
 MAX_DESCRIPCION = 200
 
 COLUMNAS_ESPERADAS = ["fecha", "monto", "categoria", "descripcion"]
-
-
 
 
 CATEGORIAS = {
@@ -32,44 +30,28 @@ OPCIONES_MENU = {
 }
 
 
-
-
 def pedir_monto():
-    monto = 0
-    while monto <= 0:
-
+    while True:
+        texto_monto = input("Ingrese el monto que gastó: ").strip()
+        if not texto_monto:
+            print("Error: Debe ingresar un monto.")
+            continue
         try:
-            texto_monto = input("Ingrese el monto que gasto: ").strip()
-            if texto_monto == "":
-                print("Error: Debe ingresar un monto.")
-                continue
-
-           
-            texto_monto = texto_monto.replace(",", ".")
-
-           
-            monto = float(texto_monto)
-
-            if monto < 0:
-                print("El monto ingresado no puede ser negativo")
-
-            elif monto == 0:
-                print("El monto debe ser mayor a 0")
-
-            elif monto >= MONTO_ALTO:
-                print(F"El monto no puede superar los {MONTO_ALTO}")
-                monto = 0
-            else:
-               
-                monto = round(monto, 2)
-
+            monto = float(texto_monto.replace(",", "."))
         except ValueError:
-            print("Error: Debe ingresar un número, no letras.")
-
-    return monto
-       
-
-
+            print("Error: Debe ingresar un número válido.")
+            continue
+        if not math.isfinite(monto):
+            print("Error: El monto debe ser finito.")
+            continue
+        monto = round(monto, 2)
+        if monto <= 0:
+            print("El monto debe ser mayor a 0.")
+            continue
+        if monto >= MONTO_ALTO:
+            if not pedir_confirmacion(f"Monto alto (${monto:.2f}). ¿Es correcto? (S/N): "):
+                continue
+        return monto
 
 
 def pedir_categoria():
@@ -99,11 +81,6 @@ def pedir_categoria():
             print("Error: Debe ingresar un número válido.")
 
 
-
-
-
-
-
 def pedir_descripcion():
 
     while True:
@@ -119,10 +96,6 @@ def pedir_descripcion():
         return descrip
 
 
-
-
-
-
 def pedir_fecha():
 
     while True:
@@ -134,6 +107,8 @@ def pedir_fecha():
 
         try:
             fecha = datetime.strptime(texto_fecha, "%Y-%m-%d").date()
+            if fecha.isoformat() != texto_fecha:
+                raise ValueError("Formato incorrecto")
 
             if fecha > date.today():
                 print("Error: La fecha no puede ser futura.")
@@ -143,7 +118,6 @@ def pedir_fecha():
 
         except ValueError:
             print("Error: Ingrese una fecha válida con el formato AAAA-MM-DD.")
-
 
 
 def pedir_confirmacion(mensaje):
@@ -159,9 +133,6 @@ def pedir_confirmacion(mensaje):
 
         else:
             print("Respuesta inválida. Ingrese S o N.")
-
-
-
 
 
 def cargar_gastos():
@@ -194,30 +165,39 @@ def cargar_gastos():
         return None
 
 
-
-
 def guardar_gasto(gasto):
-    df = pd.DataFrame([gasto])
-    archivo_existente = os.path.exists(ARCHIVO_CSV)
     try:
-        df.to_csv(
-            ARCHIVO_CSV,
-            mode="a",
-            index= False,
-            encoding= "utf-8",
-            header=not archivo_existente
-        )
+        tiene_datos = os.path.exists(ARCHIVO_CSV) and os.path.getsize(ARCHIVO_CSV) > 0
+        if tiene_datos:
+            try:
+                columnas = pd.read_csv(ARCHIVO_CSV, nrows=0, encoding="utf-8").columns.tolist()
+            except pd.errors.EmptyDataError:
+                tiene_datos = False
+            else:
+                if columnas != COLUMNAS_ESPERADAS:
+                    print("CSV con columnas incorrectas. Revisá el archivo antes de guardar.")
+                    return
+        existentes = leer_gastos()
+        if not existentes.empty:
+            condicion = (
+                (existentes["fecha"].dt.date == gasto["fecha"])
+                & (existentes["monto"] == gasto["monto"])
+                & (existentes["categoria"] == gasto["categoria"])
+            )
+            if condicion.any():
+                print("Aviso: Se encontró un posible gasto duplicado.")
+                if not pedir_confirmacion("¿Deseás guardarlo igualmente? (S/N): "):
+                    print("Carga cancelada.")
+                    return
+        df = pd.DataFrame([gasto], columns=COLUMNAS_ESPERADAS)
+        df.to_csv(ARCHIVO_CSV, mode="a" if tiene_datos else "w",
+                  index=False, encoding="utf-8", header=not tiene_datos)
     except PermissionError:
         print("Cerrá el archivo e intentá de nuevo.")
-
+    except (pd.errors.ParserError, UnicodeError, OSError) as error:
+        print(f"No se pudo guardar el gasto: {error}")
     else:
-       print("Dato guardado correctamente")
-
-
-#gasto_ingresado = cargar_gastos()
-
-#if gasto_ingresado is not None:
-    #guardar_gasto(gasto_ingresado)
+        print("Dato guardado correctamente")
 
 
 def crear_dataframe_vacio():
@@ -234,10 +214,8 @@ def crear_dataframe_vacio():
     return df
 
 
-
 def leer_gastos():
     archivo_existente = os.path.exists(ARCHIVO_CSV)
-
 
 
     if not archivo_existente:
@@ -262,12 +240,13 @@ def leer_gastos():
     df["monto"] = df["monto"].astype("float64")
 
     fechas_invalidas = df["fecha"].isna().sum()
-    montos_invalidos = df["monto"].isna().sum()
+    montos_validos = df["monto"].map(math.isfinite) & (df["monto"] > 0)
+    montos_invalidos = (~montos_validos).sum()
 
     if fechas_invalidas > 0 or montos_invalidos > 0:
         print("Se han encontrado datos inválidos.")
         df = df.dropna(subset=["fecha"])
-        df = df.dropna(subset=["monto"])
+        df = df.loc[montos_validos.reindex(df.index)]
 
     return df
 
@@ -329,7 +308,6 @@ def gastos_por_mes(df):
 
     print(total_mensual)
     
-
 
 
 def pedir_anio():
@@ -406,7 +384,6 @@ def detalles_por_mes(df):
        
 
 
-
 def mostrar_menu():
 
     print("--- GESTOR DE GASTOS ---")
@@ -465,7 +442,7 @@ def main():
             print("Gracias por utilizar el gestor de gastos.")
             break
 
-
+        input("\nPresioná Enter para volver al menú...")
 
 
 if __name__ == "__main__":
