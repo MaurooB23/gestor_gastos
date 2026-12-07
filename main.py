@@ -22,6 +22,15 @@ CATEGORIAS = {
     7: "Otros",
 }
 
+OPCIONES_MENU = {
+    1: "Cargar gasto",
+    2: "Total gastado",
+    3: "Gastos por categoría",
+    4: "Gastos por mes",
+    5: "Detalle de un mes",
+    6: "Salir"
+}
+
 
 
 
@@ -205,10 +214,10 @@ def guardar_gasto(gasto):
        print("Dato guardado correctamente")
 
 
-gasto_ingresado = cargar_gastos()
+#gasto_ingresado = cargar_gastos()
 
-if gasto_ingresado is not None:
-    guardar_gasto(gasto_ingresado)
+#if gasto_ingresado is not None:
+    #guardar_gasto(gasto_ingresado)
 
 
 def crear_dataframe_vacio():
@@ -398,9 +407,66 @@ def detalles_por_mes(df):
 
 
 
-df=leer_gastos()
+def mostrar_menu():
 
-sumar_montos(df)
-gastos_por_categoria(df)
-gastos_por_mes(df)
-detalles_por_mes(df)
+    print("--- GESTOR DE GASTOS ---")
+
+    print("\n--- Bienvenido al sistema de gestion de gastos ---")
+
+    for numero, nombre in OPCIONES_MENU.items():
+        print(f"{numero} - {nombre}")
+
+
+def main():
+
+    while True:
+        mostrar_menu()
+
+        texto_menu = input("Seleccione una opción del menú: ").strip()
+
+        if texto_menu == "":
+            print("Error: No se ha ingresado ninguna opción.")
+            continue
+
+        try:
+            opcion = int(texto_menu)
+
+        except ValueError:
+            print("Error: Debe ingresar un número válido.")
+            continue
+
+        if opcion not in OPCIONES_MENU:
+            print("Error: La opción seleccionada no existe.")
+            continue
+
+        if opcion == 1:
+            gasto_ingresado = cargar_gastos()
+
+            if gasto_ingresado is not None:
+                guardar_gasto(gasto_ingresado)
+
+        elif opcion == 2:
+            df = leer_gastos()
+            sumar_montos(df)
+
+        elif opcion == 3:
+            df = leer_gastos()
+            gastos_por_categoria(df)
+
+        elif opcion == 4:
+            df = leer_gastos()
+            gastos_por_mes(df)
+
+        elif opcion == 5:
+            df = leer_gastos()
+            detalles_por_mes(df)
+
+        elif opcion == 6:
+            print("Gracias por utilizar el gestor de gastos.")
+            break
+
+
+
+
+if __name__ == "__main__":
+    main()
