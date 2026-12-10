@@ -165,39 +165,83 @@ def cargar_gastos():
         return None
 
 
-def guardar_gasto(gasto):
+def es_duplicado(gasto, existentes):
+
+    if existentes.empty:
+        return False
+
+    condicion = (
+                    (existentes["fecha"].dt.date == gasto["fecha"])
+                    & (existentes["monto"] == gasto["monto"])
+                    & (existentes["categoria"] == gasto["categoria"])
+                )
+
+    
+    return condicion.any()
+
+
+def escribir_gasto(gasto):
+
+    
     try:
         tiene_datos = os.path.exists(ARCHIVO_CSV) and os.path.getsize(ARCHIVO_CSV) > 0
+
         if tiene_datos:
             try:
-                columnas = pd.read_csv(ARCHIVO_CSV, nrows=0, encoding="utf-8").columns.tolist()
+                columnas = pd.read_csv(
+                    ARCHIVO_CSV,
+                    nrows=0,
+                    encoding="utf-8"
+                ).columns.tolist()
+
             except pd.errors.EmptyDataError:
                 tiene_datos = False
+
             else:
                 if columnas != COLUMNAS_ESPERADAS:
-                    print("CSV con columnas incorrectas. Revisá el archivo antes de guardar.")
-                    return
-        existentes = leer_gastos()
-        if not existentes.empty:
-            condicion = (
-                (existentes["fecha"].dt.date == gasto["fecha"])
-                & (existentes["monto"] == gasto["monto"])
-                & (existentes["categoria"] == gasto["categoria"])
-            )
-            if condicion.any():
-                print("Aviso: Se encontró un posible gasto duplicado.")
-                if not pedir_confirmacion("¿Deseás guardarlo igualmente? (S/N): "):
-                    print("Carga cancelada.")
-                    return
+                    return False, "CSV con columnas incorrectas. Revisá el archivo antes de guardar."
+
         df = pd.DataFrame([gasto], columns=COLUMNAS_ESPERADAS)
-        df.to_csv(ARCHIVO_CSV, mode="a" if tiene_datos else "w",
-                  index=False, encoding="utf-8", header=not tiene_datos)
+
+        df.to_csv(
+            ARCHIVO_CSV,
+            mode="a" if tiene_datos else "w",
+            index=False,
+            encoding="utf-8",
+            header=not tiene_datos
+        )
+
+    except PermissionError:
+                return False, "No se pudo guardar: cerrá gastos.csv si lo tenés abierto en otro programa."
+
+    except (pd.errors.ParserError, UnicodeError, OSError) as error:
+                return False, f"No se pudo guardar el gasto: {error}"
+
+    else:
+                return True, "Dato guardado correctamente"
+                    
+
+def guardar_gasto(gasto):
+    try:
+
+        existentes = leer_gastos()
+
+        if es_duplicado(gasto,existentes):
+            print("Aviso: Se encontró un posible gasto duplicado.")
+
+            if not pedir_confirmacion("¿Deseás guardarlo igualmente? (S/N): "):
+                print("Carga cancelada.")
+                return
+
+        ok, mensaje = escribir_gasto(gasto)
+
+        print(mensaje)
+        
     except PermissionError:
         print("Cerrá el archivo e intentá de nuevo.")
     except (pd.errors.ParserError, UnicodeError, OSError) as error:
         print(f"No se pudo guardar el gasto: {error}")
-    else:
-        print("Dato guardado correctamente")
+    
 
 
 def crear_dataframe_vacio():
