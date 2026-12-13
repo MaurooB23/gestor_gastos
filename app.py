@@ -8,6 +8,7 @@ from main import (
     MONTO_ALTO,
     es_duplicado,
     escribir_gasto,
+    filtrar_gastos,
     leer_gastos,
 )
 
@@ -25,6 +26,11 @@ def preparar_tabla(datos):
     return tabla
 
 
+def a_csv(tabla, index=False):
+    """Convierte una tabla de Pandas en bytes CSV (UTF-8 con BOM, para que Excel lea bien las tildes)."""
+    return tabla.to_csv(index=index).encode("utf-8-sig")
+
+
 def pantalla_reportes():
     st.title("📊 Reportes")
 
@@ -34,7 +40,7 @@ def pantalla_reportes():
         st.info("Todavía no hay gastos cargados.")
         return
 
-    # --- Resumen general ---
+    
     total = df["monto"].sum()
 
     col1, col2, col3, col4 = st.columns(4)
@@ -43,7 +49,7 @@ def pantalla_reportes():
     col3.metric("Gasto promedio", f"${df['monto'].mean():,.2f}")
     col4.metric("Gasto más alto", f"${df['monto'].max():,.2f}")
 
-    # --- Secciones ---
+    
     tab_categoria, tab_mes, tab_todos = st.tabs(
         ["Por categoría", "Por mes", "Todos los gastos"]
     )
@@ -60,10 +66,25 @@ def pantalla_reportes():
         ).round(2)
         st.dataframe(tabla_categoria)
 
+        st.download_button(
+            "⬇️ Descargar resumen por categoría (CSV)",
+            data=a_csv(tabla_categoria, index=True),
+            file_name="resumen_por_categoria.csv",
+            mime="text/csv",
+        )
+
     with tab_mes:
         mes = df["fecha"].dt.to_period("M").astype(str)
         por_mes = df.groupby(mes)["monto"].sum()
         st.bar_chart(por_mes)
+
+        tabla_mes = por_mes.rename_axis("mes").to_frame("Monto")
+        st.download_button(
+            "⬇️ Descargar resumen por mes (CSV)",
+            data=a_csv(tabla_mes, index=True),
+            file_name="resumen_por_mes.csv",
+            mime="text/csv",
+        )
 
         st.subheader("Detalle de un mes")
         mes_elegido = st.selectbox(
@@ -77,9 +98,58 @@ def pantalla_reportes():
         )
 
     with tab_todos:
-        st.dataframe(
-            preparar_tabla(df), hide_index=True, column_config=CONFIG_COLUMNAS
+        st.subheader("Filtros")
+
+        fecha_min = df["fecha"].min().date()
+        fecha_max = df["fecha"].max().date()
+        todas_las_categorias = sorted(df["categoria"].unique())
+
+        col_a, col_b = st.columns(2)
+        rango = col_a.date_input(
+            "Rango de fechas",
+            value=(fecha_min, fecha_max),
+            min_value=fecha_min,
+            max_value=fecha_max,
+            format="YYYY-MM-DD",
         )
+        categorias = col_b.multiselect(
+            "Categorías",
+            options=todas_las_categorias,
+            default=todas_las_categorias,
+        )
+
+        col_c, col_d = st.columns(2)
+        monto_min = col_c.number_input(
+            "Monto mínimo ($)", min_value=0.0, value=0.0, step=100.0, format="%.2f"
+        )
+        monto_max = col_d.number_input(
+            "Monto máximo ($)",
+            min_value=0.0,
+            value=float(df["monto"].max()),
+            step=100.0,
+            format="%.2f",
+        )
+
+        if len(rango) != 2:
+            st.info("Elegí la fecha de inicio y la de fin para filtrar.")
+        else:
+            desde, hasta = rango
+            filtrado = filtrar_gastos(df, desde, hasta, categorias, monto_min, monto_max)
+
+            if filtrado.empty:
+                st.warning("No hay gastos que cumplan con los filtros.")
+            else:
+                tabla = preparar_tabla(filtrado)
+                st.caption(
+                    f"{len(filtrado)} gastos · Total: ${filtrado['monto'].sum():,.2f}"
+                )
+                st.dataframe(tabla, hide_index=True, column_config=CONFIG_COLUMNAS)
+                st.download_button(
+                    "⬇️ Descargar gastos filtrados (CSV)",
+                    data=a_csv(tabla),
+                    file_name="gastos_filtrados.csv",
+                    mime="text/csv",
+                )
 
 
 def pantalla_cargar():
@@ -134,7 +204,7 @@ def pantalla_cargar():
             st.error(mensaje)
 
 
-st.sidebar.title("💰 Gestor de gastos")
+st.sidebar.title(" Gestor de gastos")
 seccion = st.sidebar.radio("Ir a", ["📊 Reportes", "➕ Cargar gasto"])
 
 if seccion == "📊 Reportes":
