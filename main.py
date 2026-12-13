@@ -295,6 +295,27 @@ def leer_gastos():
     return df
 
 
+def filtrar_gastos(df, desde, hasta, categorias, monto_min, monto_max):
+
+    condicion_fecha = (
+
+        (df["fecha"].dt.date >= desde)
+        &
+        (df["fecha"].dt.date <= hasta)
+    )
+
+    condicion_categoria = df["categoria"].isin(categorias)
+
+    condicion_monto = (
+
+        (df["monto"] >= monto_min)
+        &
+        (df["monto"] <= monto_max)
+    )
+
+    return df[condicion_fecha & condicion_categoria & condicion_monto]
+
+
 def sumar_montos(df):
 
     if df.empty:
