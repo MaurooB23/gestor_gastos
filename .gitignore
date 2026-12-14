@@ -4,3 +4,9 @@ __pycache__/
 *.pyc
 gastos.csv
 .env
+
+# Base de datos SQLite
+gastos.db
+gastos.db-journal
+gastos.db-wal
+gastos.db-shm
