@@ -2,6 +2,8 @@ from datetime import date, datetime
 import pandas as pd
 import os
 import math
+import sqlite3
+from database import obtener_conexion
 
 ARCHIVO_CSV = "gastos.csv"
 MONTO_ALTO = 1000000    
@@ -258,7 +260,7 @@ def crear_dataframe_vacio():
     return df
 
 
-def leer_gastos():
+def leer_gastos(usuario_id):
     archivo_existente = os.path.exists(ARCHIVO_CSV)
 
 
@@ -293,6 +295,64 @@ def leer_gastos():
         df = df.loc[montos_validos.reindex(df.index)]
 
     return df
+
+
+def leer_gastos_sqlite(usuario_id):
+
+    conexion = None
+
+    try:
+
+        conexion = obtener_conexion()
+
+        consulta = """
+            SELECT fecha, monto, categoria, descripcion
+            FROM gastos
+            WHERE usuario_id = ?
+        """
+
+        df = pd.read_sql_query(
+            consulta,
+            conexion,
+            params=(usuario_id,)
+        )
+
+        if df.empty:
+            return crear_dataframe_vacio()
+
+        df["fecha"] = pd.to_datetime(df["fecha"], errors="coerce")
+
+        df["monto"] = pd.to_numeric(df["monto"], errors="coerce")
+        df["monto"] = df["monto"].astype("float64")
+
+        fechas_invalidas = df["fecha"].isna().sum()
+
+        montos_validos = (
+            df["monto"].map(math.isfinite)
+            & (df["monto"] > 0)
+        )
+
+        montos_invalidos = (~montos_validos).sum()
+
+        if fechas_invalidas > 0 or montos_invalidos > 0:
+
+            print("Se han encontrado datos inválidos.")
+
+            df = df.dropna(subset=["fecha"])
+            df = df.loc[montos_validos.reindex(df.index)]
+
+        return df
+
+    except (sqlite3.Error, pd.errors.DatabaseError) as error:
+
+        raise RuntimeError(
+            "No se pudieron recuperar los gastos."
+        ) from error
+
+    finally:
+
+        if conexion is not None:
+            conexion.close()
 
 
 def filtrar_gastos(df, desde, hasta, categorias, monto_min, monto_max):
