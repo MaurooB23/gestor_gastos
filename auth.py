@@ -160,9 +160,12 @@ def verificar_login(nombre_usuario, password):
 
         usuario_id, hash_guardado, salt_guardado = resultado
 
-       
+        hash_ingresado = generar_hash(password, salt_guardado)
 
-        return False, "Verificación de contraseña pendiente.", None
+        if hmac.compare_digest(hash_ingresado, hash_guardado):
+            return True, "Inicio de sesión correcto.", usuario_id
+
+        return False, "Usuario o contraseña incorrectos.", None
 
     except sqlite3.Error:
 
