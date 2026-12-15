@@ -221,6 +221,63 @@ def escribir_gasto(gasto):
 
     else:
                 return True, "Dato guardado correctamente"
+
+
+
+
+
+
+
+def escribir_gasto_sqlite(gasto, usuario_id):
+
+    conexion = None
+
+    try:
+
+        conexion = obtener_conexion()
+
+        conexion.execute("""
+            INSERT INTO gastos (
+                fecha,
+                monto,
+                categoria,
+                descripcion,
+                usuario_id
+            )
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            gasto["fecha"].isoformat(),
+            gasto["monto"],
+            gasto["categoria"],
+            gasto["descripcion"],
+            usuario_id
+        ))
+
+        conexion.commit()
+
+        return True, "Gasto guardado correctamente."
+
+    except sqlite3.IntegrityError:
+
+        if conexion is not None:
+            conexion.rollback()
+
+        return False, "El gasto incumple una restricción de la base de datos."
+
+    except sqlite3.Error:
+
+        if conexion is not None:
+            conexion.rollback()
+
+        return False, "Ocurrió un error al guardar el gasto."
+
+    finally:
+
+        if conexion is not None:
+            conexion.close()
+
+
+
                     
 
 def guardar_gasto(gasto):
