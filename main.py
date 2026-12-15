@@ -300,6 +300,31 @@ def guardar_gasto(gasto):
         print("Cerrá el archivo e intentá de nuevo.")
     except (pd.errors.ParserError, UnicodeError, OSError) as error:
         print(f"No se pudo guardar el gasto: {error}")
+
+
+
+def guardar_gasto_sqlite(gasto, usuario_id):
+
+    try:
+
+        existentes = leer_gastos_sqlite(usuario_id)
+
+        if es_duplicado(gasto, existentes):
+
+            print("Aviso: Se encontró un posible gasto duplicado.")
+
+            if not pedir_confirmacion("¿Deseás guardarlo igualmente? (S/N): "):
+
+                print("Carga cancelada.")
+                return
+
+        ok, mensaje = escribir_gasto_sqlite(gasto, usuario_id)
+
+        print(mensaje)
+
+    except RuntimeError as error:
+
+        print(f"No se pudo guardar el gasto: {error}")
     
 
 
