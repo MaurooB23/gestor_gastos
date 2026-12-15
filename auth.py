@@ -136,4 +136,44 @@ def registrar_usuario(nombre_usuario, password):
             conexion.close()
 
 
+
+def verificar_login(nombre_usuario, password):
+
+    usuario = nombre_usuario.strip()
+
+    conexion = None
+
+    try:
+
+        conexion = obtener_conexion()
+
+        cursor = conexion.execute("""
+            SELECT id, password_hash, salt
+            FROM usuarios
+            WHERE nombre_usuario = ?
+        """, (usuario,))
+
+        resultado = cursor.fetchone()
+
+        if resultado is None:
+            return False, "Usuario o contraseña incorrectos.", None
+
+        usuario_id, hash_guardado, salt_guardado = resultado
+
+       
+
+        return False, "Verificación de contraseña pendiente.", None
+
+    except sqlite3.Error:
+
+        return False, "Ocurrió un error en la base de datos.", None
+
+    finally:
+
+        if conexion is not None:
+            conexion.close()
+     
+
+
+
     
