@@ -1,9 +1,12 @@
 from datetime import date, datetime
 import pandas as pd
-import os
 import math
+import sqlite3
+from database import obtener_conexion
+from auth import registrar_usuario, verificar_login
+from database import inicializar_db
+from getpass import getpass
 
-ARCHIVO_CSV = "gastos.csv"
 MONTO_ALTO = 1000000    
 MAX_DESCRIPCION = 200
 
@@ -26,7 +29,7 @@ OPCIONES_MENU = {
     3: "Gastos por categoría",
     4: "Gastos por mes",
     5: "Detalle de un mes",
-    6: "Salir"
+    6: "Cerrar sesión"
 }
 
 
@@ -180,66 +183,78 @@ def es_duplicado(gasto, existentes):
     return condicion.any()
 
 
-def escribir_gasto(gasto):
 
-    
-    try:
-        tiene_datos = os.path.exists(ARCHIVO_CSV) and os.path.getsize(ARCHIVO_CSV) > 0
+def escribir_gasto_sqlite(gasto, usuario_id):
 
-        if tiene_datos:
-            try:
-                columnas = pd.read_csv(
-                    ARCHIVO_CSV,
-                    nrows=0,
-                    encoding="utf-8"
-                ).columns.tolist()
+    conexion = None
 
-            except pd.errors.EmptyDataError:
-                tiene_datos = False
-
-            else:
-                if columnas != COLUMNAS_ESPERADAS:
-                    return False, "CSV con columnas incorrectas. Revisá el archivo antes de guardar."
-
-        df = pd.DataFrame([gasto], columns=COLUMNAS_ESPERADAS)
-
-        df.to_csv(
-            ARCHIVO_CSV,
-            mode="a" if tiene_datos else "w",
-            index=False,
-            encoding="utf-8",
-            header=not tiene_datos
-        )
-
-    except PermissionError:
-                return False, "No se pudo guardar: cerrá gastos.csv si lo tenés abierto en otro programa."
-
-    except (pd.errors.ParserError, UnicodeError, OSError) as error:
-                return False, f"No se pudo guardar el gasto: {error}"
-
-    else:
-                return True, "Dato guardado correctamente"
-                    
-
-def guardar_gasto(gasto):
     try:
 
-        existentes = leer_gastos()
+        conexion = obtener_conexion()
 
-        if es_duplicado(gasto,existentes):
+        conexion.execute("""
+            INSERT INTO gastos (
+                fecha,
+                monto,
+                categoria,
+                descripcion,
+                usuario_id
+            )
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            gasto["fecha"].isoformat(),
+            gasto["monto"],
+            gasto["categoria"],
+            gasto["descripcion"],
+            usuario_id
+        ))
+
+        conexion.commit()
+
+        return True, "Gasto guardado correctamente."
+
+    except sqlite3.IntegrityError:
+
+        if conexion is not None:
+            conexion.rollback()
+
+        return False, "El gasto incumple una restricción de la base de datos."
+
+    except sqlite3.Error:
+
+        if conexion is not None:
+            conexion.rollback()
+
+        return False, "Ocurrió un error al guardar el gasto."
+
+    finally:
+
+        if conexion is not None:
+            conexion.close()
+
+
+                
+def guardar_gasto_sqlite(gasto, usuario_id):
+
+    try:
+
+        existentes = leer_gastos_sqlite(usuario_id)
+
+        if es_duplicado(gasto, existentes):
+
             print("Aviso: Se encontró un posible gasto duplicado.")
 
             if not pedir_confirmacion("¿Deseás guardarlo igualmente? (S/N): "):
+
                 print("Carga cancelada.")
                 return
 
-        ok, mensaje = escribir_gasto(gasto)
+        ok, mensaje = escribir_gasto_sqlite(gasto, usuario_id)
 
         print(mensaje)
-        
-    except PermissionError:
-        print("Cerrá el archivo e intentá de nuevo.")
-    except (pd.errors.ParserError, UnicodeError, OSError) as error:
+
+    except RuntimeError as error:
+
         print(f"No se pudo guardar el gasto: {error}")
     
 
@@ -258,41 +273,63 @@ def crear_dataframe_vacio():
     return df
 
 
-def leer_gastos():
-    archivo_existente = os.path.exists(ARCHIVO_CSV)
 
+def leer_gastos_sqlite(usuario_id):
 
-    if not archivo_existente:
-        return crear_dataframe_vacio()
+    conexion = None
+
     try:
 
-        df = pd.read_csv(ARCHIVO_CSV, encoding="utf-8")
-    
+        conexion = obtener_conexion()
 
-    except pd.errors.EmptyDataError:
-        print("El archivo CSV está vacío.")
-        return crear_dataframe_vacio()
+        consulta = """
+            SELECT fecha, monto, categoria, descripcion
+            FROM gastos
+            WHERE usuario_id = ?
+        """
 
-    for columna in COLUMNAS_ESPERADAS:
+        df = pd.read_sql_query(
+            consulta,
+            conexion,
+            params=(usuario_id,)
+        )
 
-        if columna not in df.columns:
-            print(f"Falta la columna: {columna}")
+        if df.empty:
             return crear_dataframe_vacio()
 
-    df["fecha"] = pd.to_datetime(df["fecha"], errors="coerce")
-    df["monto"] = pd.to_numeric(df["monto"], errors="coerce")
-    df["monto"] = df["monto"].astype("float64")
+        df["fecha"] = pd.to_datetime(df["fecha"], errors="coerce")
 
-    fechas_invalidas = df["fecha"].isna().sum()
-    montos_validos = df["monto"].map(math.isfinite) & (df["monto"] > 0)
-    montos_invalidos = (~montos_validos).sum()
+        df["monto"] = pd.to_numeric(df["monto"], errors="coerce")
+        df["monto"] = df["monto"].astype("float64")
 
-    if fechas_invalidas > 0 or montos_invalidos > 0:
-        print("Se han encontrado datos inválidos.")
-        df = df.dropna(subset=["fecha"])
-        df = df.loc[montos_validos.reindex(df.index)]
+        fechas_invalidas = df["fecha"].isna().sum()
 
-    return df
+        montos_validos = (
+            df["monto"].map(math.isfinite)
+            & (df["monto"] > 0)
+        )
+
+        montos_invalidos = (~montos_validos).sum()
+
+        if fechas_invalidas > 0 or montos_invalidos > 0:
+
+            print("Se han encontrado datos inválidos.")
+
+            df = df.dropna(subset=["fecha"])
+            df = df.loc[montos_validos.reindex(df.index)]
+
+        return df
+
+    except (sqlite3.Error, pd.errors.DatabaseError) as error:
+
+        raise RuntimeError(
+            "No se pudieron recuperar los gastos."
+        ) from error
+
+    finally:
+
+        if conexion is not None:
+            conexion.close()
 
 
 def filtrar_gastos(df, desde, hasta, categorias, monto_min, monto_max):
@@ -459,7 +496,8 @@ def mostrar_menu():
         print(f"{numero} - {nombre}")
 
 
-def main():
+def menu_gastos(usuario_id):
+
 
     while True:
         mostrar_menu()
@@ -477,38 +515,120 @@ def main():
             print("Error: Debe ingresar un número válido.")
             continue
 
-        if opcion not in OPCIONES_MENU:
-            print("Error: La opción seleccionada no existe.")
-            continue
+        try:
 
-        if opcion == 1:
-            gasto_ingresado = cargar_gastos()
 
-            if gasto_ingresado is not None:
-                guardar_gasto(gasto_ingresado)
+            if opcion not in OPCIONES_MENU:
+                print("Error: La opción seleccionada no existe.")
+                continue
 
-        elif opcion == 2:
-            df = leer_gastos()
-            sumar_montos(df)
+            if opcion == 1:
+                gasto_ingresado = cargar_gastos()
 
-        elif opcion == 3:
-            df = leer_gastos()
-            gastos_por_categoria(df)
+                if gasto_ingresado is not None:
+                    guardar_gasto_sqlite(gasto_ingresado, usuario_id)
 
-        elif opcion == 4:
-            df = leer_gastos()
-            gastos_por_mes(df)
+            elif opcion == 2:
+                df = leer_gastos_sqlite(usuario_id)
+                sumar_montos(df)
 
-        elif opcion == 5:
-            df = leer_gastos()
-            detalles_por_mes(df)
+            elif opcion == 3:
+                df = leer_gastos_sqlite(usuario_id)
+                gastos_por_categoria(df)
 
-        elif opcion == 6:
-            print("Gracias por utilizar el gestor de gastos.")
-            break
+            elif opcion == 4:
+                df = leer_gastos_sqlite(usuario_id)
+                gastos_por_mes(df)
+
+            elif opcion == 5:
+                df = leer_gastos_sqlite(usuario_id)
+                detalles_por_mes(df)
+
+            elif opcion == 6:
+                print("La sesion ha sido cerrada correctamente")
+                return
+
+        except RuntimeError as error:
+            print(f"Error: {error}")
+
 
         input("\nPresioná Enter para volver al menú...")
 
+
+
+def menu_autenticacion():
+
+    while True:
+
+        print("--- GESTOR DE GASTOS ---")
+
+        print("1 Iniciar Sesion")
+        print("2 Registrarse")
+        print("3 Salir")
+
+
+        texto_menu = input("Seleccione una opción del menú: ").strip()
+
+        if texto_menu == "":
+            print("Error: No se ha ingresado ninguna opción.")
+            continue
+
+        try:
+            opcion = int(texto_menu)
+
+        except ValueError:
+            print("Error: Debe ingresar un número válido.")
+            continue
+
+        if opcion == 1:
+
+            nombre_usuario = input("Ingrese su usuario: ").strip()
+            password = getpass("Ingrese su contraseña: ")
+            ok, mensaje, usuario_id = verificar_login(nombre_usuario, password)
+            print(mensaje)
+            if ok:
+                return usuario_id
+
+        elif opcion == 2:
+
+            usuario_nuevo = input("Ingrese un nombre de usuario para registrarse: ").strip()
+            password_nueva = getpass("Coloque una contraseña valida: ")
+
+            ok, mensaje = registrar_usuario(usuario_nuevo, password_nueva)
+
+            print(mensaje)
+
+        elif opcion == 3:
+            return None
+
+        else:
+            print("La opcion ingresada no es valida")
+            continue
+
+
+
+def main():
+
+    try:
+
+        inicializar_db()
+
+    except sqlite3.Error:
+        print("Error: No se pudo inicializar la base de datos.")
+        return
+
+    while True:
+
+        usuario_id = menu_autenticacion()
+
+        if usuario_id is None:
+
+            print("Gracias por utilizar el gestor de gastos.")
+            break
+
+        menu_gastos(usuario_id)
+
+        
 
 if __name__ == "__main__":
     main()
