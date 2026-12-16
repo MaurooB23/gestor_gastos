@@ -1,6 +1,5 @@
 from datetime import date, datetime
 import pandas as pd
-import os
 import math
 import sqlite3
 from database import obtener_conexion
@@ -8,7 +7,6 @@ from auth import registrar_usuario, verificar_login
 from database import inicializar_db
 from getpass import getpass
 
-ARCHIVO_CSV = "gastos.csv"
 MONTO_ALTO = 1000000    
 MAX_DESCRIPCION = 200
 
@@ -185,51 +183,6 @@ def es_duplicado(gasto, existentes):
     return condicion.any()
 
 
-def escribir_gasto(gasto):
-
-    
-    try:
-        tiene_datos = os.path.exists(ARCHIVO_CSV) and os.path.getsize(ARCHIVO_CSV) > 0
-
-        if tiene_datos:
-            try:
-                columnas = pd.read_csv(
-                    ARCHIVO_CSV,
-                    nrows=0,
-                    encoding="utf-8"
-                ).columns.tolist()
-
-            except pd.errors.EmptyDataError:
-                tiene_datos = False
-
-            else:
-                if columnas != COLUMNAS_ESPERADAS:
-                    return False, "CSV con columnas incorrectas. Revisá el archivo antes de guardar."
-
-        df = pd.DataFrame([gasto], columns=COLUMNAS_ESPERADAS)
-
-        df.to_csv(
-            ARCHIVO_CSV,
-            mode="a" if tiene_datos else "w",
-            index=False,
-            encoding="utf-8",
-            header=not tiene_datos
-        )
-
-    except PermissionError:
-                return False, "No se pudo guardar: cerrá gastos.csv si lo tenés abierto en otro programa."
-
-    except (pd.errors.ParserError, UnicodeError, OSError) as error:
-                return False, f"No se pudo guardar el gasto: {error}"
-
-    else:
-                return True, "Dato guardado correctamente"
-
-
-
-
-
-
 
 def escribir_gasto_sqlite(gasto, usuario_id):
 
@@ -280,32 +233,7 @@ def escribir_gasto_sqlite(gasto, usuario_id):
             conexion.close()
 
 
-
-                    
-
-def guardar_gasto(gasto):
-    try:
-
-        existentes = leer_gastos()
-
-        if es_duplicado(gasto,existentes):
-            print("Aviso: Se encontró un posible gasto duplicado.")
-
-            if not pedir_confirmacion("¿Deseás guardarlo igualmente? (S/N): "):
-                print("Carga cancelada.")
-                return
-
-        ok, mensaje = escribir_gasto(gasto)
-
-        print(mensaje)
-        
-    except PermissionError:
-        print("Cerrá el archivo e intentá de nuevo.")
-    except (pd.errors.ParserError, UnicodeError, OSError) as error:
-        print(f"No se pudo guardar el gasto: {error}")
-
-
-
+                
 def guardar_gasto_sqlite(gasto, usuario_id):
 
     try:
@@ -344,42 +272,6 @@ def crear_dataframe_vacio():
 
     return df
 
-
-def leer_gastos():
-    archivo_existente = os.path.exists(ARCHIVO_CSV)
-
-
-    if not archivo_existente:
-        return crear_dataframe_vacio()
-    try:
-
-        df = pd.read_csv(ARCHIVO_CSV, encoding="utf-8")
-    
-
-    except pd.errors.EmptyDataError:
-        print("El archivo CSV está vacío.")
-        return crear_dataframe_vacio()
-
-    for columna in COLUMNAS_ESPERADAS:
-
-        if columna not in df.columns:
-            print(f"Falta la columna: {columna}")
-            return crear_dataframe_vacio()
-
-    df["fecha"] = pd.to_datetime(df["fecha"], errors="coerce")
-    df["monto"] = pd.to_numeric(df["monto"], errors="coerce")
-    df["monto"] = df["monto"].astype("float64")
-
-    fechas_invalidas = df["fecha"].isna().sum()
-    montos_validos = df["monto"].map(math.isfinite) & (df["monto"] > 0)
-    montos_invalidos = (~montos_validos).sum()
-
-    if fechas_invalidas > 0 or montos_invalidos > 0:
-        print("Se han encontrado datos inválidos.")
-        df = df.dropna(subset=["fecha"])
-        df = df.loc[montos_validos.reindex(df.index)]
-
-    return df
 
 
 def leer_gastos_sqlite(usuario_id):
@@ -717,7 +609,13 @@ def menu_autenticacion():
 
 def main():
 
-    inicializar_db()
+    try:
+
+        inicializar_db()
+
+    except sqlite3.Error:
+        print("Error: No se pudo inicializar la base de datos.")
+        return
 
     while True:
 
@@ -729,6 +627,8 @@ def main():
             break
 
         menu_gastos(usuario_id)
+
+        
 
 if __name__ == "__main__":
     main()
